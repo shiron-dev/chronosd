@@ -1,95 +1,90 @@
-import Image from "next/image";
-import styles from "./page.module.css";
+"use client";
+
+import { Button, Typography, Box, Stack, CircularProgress } from '@mui/material';
+import { useAuth } from '@/hooks/useAuth';
 
 export default function Home() {
-  return (
-    <div className={styles.page}>
-      <main className={styles.main}>
-        <Image
-          className={styles.logo}
-          src="/next.svg"
-          alt="Next.js logo"
-          width={180}
-          height={38}
-          priority
-        />
-        <ol>
-          <li>
-            Get started by editing <code>src/app/page.tsx</code>.
-          </li>
-          <li>Save and see your changes instantly.</li>
-        </ol>
+  const { user, loading, error, signInWithGoogle, signOut } = useAuth();
 
-        <div className={styles.ctas}>
-          <a
-            className={styles.primary}
-            href="https://vercel.com/new?utm_source=create-next-app&utm_medium=appdir-template&utm_campaign=create-next-app"
-            target="_blank"
-            rel="noopener noreferrer"
+  if (loading) {
+    return (
+      <Box sx={{ display: 'flex', justifyContent: 'center', alignItems: 'center', minHeight: '60vh' }}>
+        <CircularProgress />
+      </Box>
+    );
+  }
+
+  if (error) {
+    return (
+      <Box sx={{ textAlign: 'center', py: 8 }}>
+        <Typography variant="h5" color="error" gutterBottom>
+          エラーが発生しました
+        </Typography>
+        <Typography color="error" gutterBottom>
+          {error.message}
+        </Typography>
+        <Button
+          variant="contained"
+          color="primary"
+          onClick={() => window.location.reload()}
+          sx={{ mt: 2 }}
+        >
+          再読み込み
+        </Button>
+      </Box>
+    );
+  }
+
+  return (
+    <Box sx={{ textAlign: 'center', py: 8 }}>
+      <Typography variant="h2" component="h1" gutterBottom>
+        chronosd
+      </Typography>
+      <Typography variant="h5" component="h2" gutterBottom color="text.secondary">
+        社内向け予定調整アプリ
+      </Typography>
+      <Box sx={{ mt: 4 }}>
+        {user ? (
+          <Stack spacing={2} alignItems="center">
+            <Typography variant="body1" gutterBottom>
+              ようこそ、{user.displayName || user.email}さん
+            </Typography>
+            <Button
+              variant="contained"
+              color="primary"
+              href="/events/new"
+              size="large"
+            >
+              新しいイベントを作成
+            </Button>
+            <Button
+              variant="outlined"
+              color="primary"
+              href="/events"
+              size="large"
+            >
+              イベント一覧
+            </Button>
+            <Button
+              variant="outlined"
+              color="secondary"
+              onClick={signOut}
+              size="large"
+            >
+              ログアウト
+            </Button>
+          </Stack>
+        ) : (
+          <Button
+            variant="contained"
+            color="primary"
+            onClick={signInWithGoogle}
+            size="large"
           >
-            <Image
-              className={styles.logo}
-              src="/vercel.svg"
-              alt="Vercel logomark"
-              width={20}
-              height={20}
-            />
-            Deploy now
-          </a>
-          <a
-            href="https://nextjs.org/docs?utm_source=create-next-app&utm_medium=appdir-template&utm_campaign=create-next-app"
-            target="_blank"
-            rel="noopener noreferrer"
-            className={styles.secondary}
-          >
-            Read our docs
-          </a>
-        </div>
-      </main>
-      <footer className={styles.footer}>
-        <a
-          href="https://nextjs.org/learn?utm_source=create-next-app&utm_medium=appdir-template&utm_campaign=create-next-app"
-          target="_blank"
-          rel="noopener noreferrer"
-        >
-          <Image
-            aria-hidden
-            src="/file.svg"
-            alt="File icon"
-            width={16}
-            height={16}
-          />
-          Learn
-        </a>
-        <a
-          href="https://vercel.com/templates?framework=next.js&utm_source=create-next-app&utm_medium=appdir-template&utm_campaign=create-next-app"
-          target="_blank"
-          rel="noopener noreferrer"
-        >
-          <Image
-            aria-hidden
-            src="/window.svg"
-            alt="Window icon"
-            width={16}
-            height={16}
-          />
-          Examples
-        </a>
-        <a
-          href="https://nextjs.org?utm_source=create-next-app&utm_medium=appdir-template&utm_campaign=create-next-app"
-          target="_blank"
-          rel="noopener noreferrer"
-        >
-          <Image
-            aria-hidden
-            src="/globe.svg"
-            alt="Globe icon"
-            width={16}
-            height={16}
-          />
-          Go to nextjs.org →
-        </a>
-      </footer>
-    </div>
+            Googleアカウントでログイン
+          </Button>
+        )}
+      </Box>
+    </Box>
   );
 }

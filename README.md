@@ -1,67 +1,112 @@
-This is a [Next.js](https://nextjs.org/) project bootstrapped with [`c3`](https://developers.cloudflare.com/pages/get-started/c3).
+**仕様書: chronosd (社内向け)**
 
-## Getting Started
+**1. はじめに**
 
-First, run the development server:
+chronosd は、社内および社外の参加者の予定を調整するための Web アプリケーションです。Google Calendar と連携し、空き時間に基づいて最適な日時を提案することで、予定調整の効率化を目指します。社内利用に特化し、シンプルさを追求します。
 
-```bash
-npm run dev
-# or
-yarn dev
-# or
-pnpm dev
-# or
-bun dev
-```
+**2. 用語定義 (ユビキタス言語)**
 
-Open [http://localhost:3000](http://localhost:3000) with your browser to see the result.
+- **Event:** 予定、会議、タスクなど、時間と内容を持つもの全般。
+- **Organizer:** Event を主催し、調整を行うユーザー。chronosd アカウント必須。
+- **Participant:** Event に参加するユーザー。chronosd アカウントは任意。
+- **日時:** Event が開始・終了する具体的な時間。
+- **所要時間:** Event に必要な時間。
+- **候補日時:** Organizer が提案する Event の候補となる日時。
+- **回答:** 候補日時に対する Participant の参加可否。
+- **確定:** 最終的に決定された Event の日時。
+- **招待リンク:** Participant に Event を通知するための URL。
+- **chronosd カレンダー:** Google Calendar 上に自動作成される、仮押さえ用のカレンダー。
+- **空き時間:** Organizer が Event を登録する際に、カレンダーから自動的に抽出される空いている時間。
+- **仮押さえ:** Event の候補日時が選択されている状態。それぞれのユーザーの chronosd カレンダーに仮の Event が作成される。
+- **尊重するカレンダー:** Organizer が chronosd アカウント設定で指定する、Event の重複を避けるべきカレンダー。
+- **デフォルト受付曜日/時間:** Organizer が chronosd アカウント設定で指定する、Event を受け付けやすい曜日と時間帯。
+- **終日 Event の扱い:** Organizer が chronosd アカウント設定で指定する、終日 Event を終日不可とするか無視するか。
+- **Event の状態:** 候補、回答待ち、仮押さえ、確定、キャンセルなどの Event の状態。
+- **回答期限:** Organizer が設定する、Participant が候補日時に対する回答を行う期限。
 
-## Cloudflare integration
+**3. 主要機能**
 
-Besides the `dev` script mentioned above `c3` has added a few extra scripts that allow you to integrate the application with the [Cloudflare Pages](https://pages.cloudflare.com/) environment, these are:
-  - `pages:build` to build the application for Pages using the [`@cloudflare/next-on-pages`](https://github.com/cloudflare/next-on-pages) CLI
-  - `preview` to locally preview your Pages application using the [Wrangler](https://developers.cloudflare.com/workers/wrangler/) CLI
-  - `deploy` to deploy your Pages application using the [Wrangler](https://developers.cloudflare.com/workers/wrangler/) CLI
+**3.1. Organizer 向け機能**
 
-> __Note:__ while the `dev` script is optimal for local development you should preview your Pages application as well (periodically or before deployments) in order to make sure that it can properly work in the Pages environment (for more details see the [`@cloudflare/next-on-pages` recommended workflow](https://github.com/cloudflare/next-on-pages/blob/main/internal-packages/next-dev/README.md#recommended-development-workflow))
+- **Event の作成:**
+  - Event のタイトル、詳細、所要時間を入力する。
+  - Event の候補日時を自動または手動で設定する。
+    - 自動設定の場合、Organizer の Google Calendar から空き時間を抽出する。
+    - 尊重するカレンダー、デフォルト受付曜日/時間、終日 Event の扱いを設定に基づいて空き時間を抽出する。
+  - Participant を招待するための招待リンクを生成する。メール送信機能は搭載しない。
+  - 候補日時に対する回答期限を設定する。
+- **候補日時の管理:**
+  - 提案した候補日時を編集・削除する。
+  - Participant の回答状況を確認する。
+- **Event の確定:**
+  - Participant の回答に基づいて、Event の日時を確定する。
+  - 確定された Event を自身の Google Calendar に登録する。
+- **Event のキャンセル:**
+  - Event をキャンセルする。
+  - Participant にキャンセルの通知を行う (口頭またはチャットツール)。
+- **アカウント設定:**
+  - Google アカウントとの連携。
+  - 尊重するカレンダーの設定。
+  - デフォルト受付曜日/時間の設定。
+  - 終日 Event の扱いの設定。
 
-### Bindings
+**3.2. Participant 向け機能**
 
-Cloudflare [Bindings](https://developers.cloudflare.com/pages/functions/bindings/) are what allows you to interact with resources available in the Cloudflare Platform.
+- **招待された Event の確認:**
+  - 招待リンクから Event の詳細を確認する。
+- **候補日時の選択と回答:**
+  - 候補日時の中から参加可能な日時を選択する。
+  - 参加可否を回答する。
+- **Event の確認:**
+  - 確定された Event の日時を確認する。
+  - (chronosd アカウントを持っている場合) 確定された Event が自身の Google Calendar に自動的に登録される。
+- **Event のキャンセル:**
+  - Event をキャンセルする。
+  - Organizer にキャンセルの通知を行う (口頭またはチャットツール)。
 
-You can use bindings during development, when previewing locally your application and of course in the deployed application:
+**4. 画面仕様 (UI/UX)**
 
-- To use bindings in dev mode you need to define them in the `next.config.js` file under `setupDevBindings`, this mode uses the `next-dev` `@cloudflare/next-on-pages` submodule. For more details see its [documentation](https://github.com/cloudflare/next-on-pages/blob/05b6256/internal-packages/next-dev/README.md).
+- **カレンダービュー:**
+  - Event をカレンダー形式で表示する。
+  - Google Calendar のスケジュールビューのような UI を想定。
+- **リストビュー:**
+  - Event をリスト形式で表示する。
+  - Event のタイトル、日時、場所などを表示する。
+- **Event 詳細画面:**
+  - Event の詳細情報を表示する。
+  - 候補日時の選択、回答を行うための UI を提供する。
+  - UI は極限までシンプルにし、直感的な操作を可能にする。
 
-- To use bindings in the preview mode you need to add them to the `pages:preview` script accordingly to the `wrangler pages dev` command. For more details see its [documentation](https://developers.cloudflare.com/workers/wrangler/commands/#dev-1) or the [Pages Bindings documentation](https://developers.cloudflare.com/pages/functions/bindings/).
+**5. 技術仕様**
 
-- To use bindings in the deployed application you will need to configure them in the Cloudflare [dashboard](https://dash.cloudflare.com/). For more details see the  [Pages Bindings documentation](https://developers.cloudflare.com/pages/functions/bindings/).
+- **フロントエンド:** Next.js
+- **バックエンド:** Next.js API Routes
+- **データベース:** Firestore
+- **認証:** Firebase Authentication (Google アカウント連携)
+- **カレンダー連携:** Google Calendar API
+- **デプロイ:** Cloudflare Pages
+- **テスト:** Vitest (ユニットテスト), Storybook + Vitest (スナップショットテスト)
 
-#### KV Example
+**6. Google Calendar 連携**
 
-`c3` has added for you an example showing how you can use a KV binding.
+- Organizer と Participant は、それぞれ自身の Google Calendar アカウントを chronosd に連携する。
+- Event の候補日時が選択されると、それぞれの chronosd カレンダーに仮押さえの Event が自動的に作成される。
+- Event が確定すると、Organizer の指定した Google Calendar に Event が自動的に作成される。
+- Participant が chronosd アカウントを持っている場合、確定された Event が自身の Google Calendar に自動的に作成される。
+- 確定後の Event を Google Calendar 上で編集しても、chronosd には反映されない (双方向連携は行わない)。
+- タイムゾーンに関する処理は実装時に考慮する。
 
-In order to enable the example:
-- Search for javascript/typescript lines containing the following comment:
-  ```ts
-  // KV Example:
-  ```
-  and uncomment the commented lines below it (also uncomment the relevant imports).
-- In the `wrangler.jsonc` file add the following configuration line:
-  ```
-  "kv_namespaces": [{ "binding": "MY_KV_NAMESPACE", "id": "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx" }],
-  ```
-- If you're using TypeScript run the `cf-typegen` script to update the `env.d.ts` file:
-  ```bash
-  npm run cf-typegen
-  # or
-  yarn cf-typegen
-  # or
-  pnpm cf-typegen
-  # or
-  bun cf-typegen
-  ```
+**7. Event の状態遷移**
 
-After doing this you can run the `dev` or `preview` script and visit the `/api/hello` route to see the example in action.
+- **初期状態:** (なし)
+- **Event 作成:** Organizer が Event を作成し、候補日時を提案する (Event の状態: 候補)。
+- **回答待ち:** Participant に招待リンクが共有され、回答を待つ (Event の状態: 回答待ち)。
+- **仮押さえ:** Participant が候補日時を選択し、仮押さえ Event が作成される (Event の状態: 仮押さえ)。
+- **確定:** Organizer が Event の日時を確定する (Event の状態: 確定)。
+- **キャンセル:** Organizer または Participant が Event をキャンセルする (Event の状態: キャンセル)。
 
-Finally, if you also want to see the example work in the deployed application make sure to add a `MY_KV_NAMESPACE` binding to your Pages application in its [dashboard kv bindings settings section](https://dash.cloudflare.com/?to=/:account/pages/view/:pages-project/settings/functions#kv_namespace_bindings_section). After having configured it make sure to re-deploy your application.
+**開発時の注意**
+
+lint のエラーは`pnpm lint --fix`で修正すること。手動修正は基本しない
+
+`pnpm dev`で開発サーバーを起動する。が起動しっぱなしになるので AI がコーディングをする際は`pnpm build`でトランスパイルエラーがないかをチェックする。もし開発サーバーでテストをしたければ開発者本人に問うこと
