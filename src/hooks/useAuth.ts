@@ -2,31 +2,25 @@
 
 import { useState, useEffect } from "react";
 import {
-  User as FirebaseUser,
-  GoogleAuthProvider,
+  getAuth,
   signInWithPopup,
+  GoogleAuthProvider,
+  onAuthStateChanged,
+  User,
 } from "firebase/auth";
-import { auth } from "@/lib/firebase/config";
-import { User } from "@/lib/types/event";
+import { app } from "@/lib/firebase/config";
 
 export const useAuth = () => {
-  const [user, setUser] = useState<FirebaseUser | null>(null);
+  const [user, setUser] = useState<User | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<Error | null>(null);
 
   useEffect(() => {
-    const unsubscribe = auth.onAuthStateChanged(
-      (user) => {
-        console.log("Auth state changed:", user);
-        setUser(user);
-        setLoading(false);
-      },
-      (error) => {
-        console.error("Auth state change error:", error);
-        setError(error as Error);
-        setLoading(false);
-      }
-    );
+    const auth = getAuth(app);
+    const unsubscribe = onAuthStateChanged(auth, (user) => {
+      setUser(user);
+      setLoading(false);
+    });
 
     return () => unsubscribe();
   }, []);
@@ -35,15 +29,17 @@ export const useAuth = () => {
     try {
       setLoading(true);
       setError(null);
+
+      const auth = getAuth(app);
       const provider = new GoogleAuthProvider();
       provider.addScope("https://www.googleapis.com/auth/calendar");
       provider.addScope("https://www.googleapis.com/auth/calendar.events");
       provider.addScope("https://www.googleapis.com/auth/calendar.readonly");
-      const result = await signInWithPopup(auth, provider);
-      console.log("Sign in successful:", result.user);
+
+      await signInWithPopup(auth, provider);
     } catch (error) {
-      console.error("Sign in error:", error);
       setError(error as Error);
+      throw error;
     } finally {
       setLoading(false);
     }
@@ -53,13 +49,40 @@ export const useAuth = () => {
     try {
       setLoading(true);
       setError(null);
+
+      const auth = getAuth(app);
       await auth.signOut();
-      console.log("Sign out successful");
     } catch (error) {
-      console.error("Sign out error:", error);
       setError(error as Error);
+      throw error;
     } finally {
       setLoading(false);
+    }
+  };
+
+  const getAccessToken = async () => {
+    if (!user) {
+      throw new Error("ユーザーが認証されていません");
+    }
+
+    try {
+      const auth = getAuth(app);
+      const currentUser = auth.currentUser;
+      if (!currentUser) {
+        throw new Error("ユーザーが認証されていません");
+      }
+
+      const credential = GoogleAuthProvider.credentialFromResult(
+        await signInWithPopup(auth, new GoogleAuthProvider())
+      );
+      if (!credential?.accessToken) {
+        throw new Error("アクセストークンの取得に失敗しました");
+      }
+
+      return credential.accessToken;
+    } catch (error) {
+      setError(error as Error);
+      throw error;
     }
   };
 
@@ -69,5 +92,6 @@ export const useAuth = () => {
     error,
     signInWithGoogle,
     signOut,
+    getAccessToken,
   };
 };

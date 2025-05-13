@@ -1,105 +1,56 @@
 "use client";
 
-import { useState } from "react";
-import { Event } from "@/lib/types/event";
+import { useState, useCallback } from "react";
 import { useAuth } from "./useAuth";
 
+interface Calendar {
+  id: string;
+  summary: string;
+  primary?: boolean;
+}
+
+interface FreeBusyResponse {
+  calendars: {
+    [key: string]: {
+      busy: Array<{
+        start: string;
+        end: string;
+      }>;
+    };
+  };
+}
+
 export const useGoogleCalendar = () => {
-  const { user } = useAuth();
+  const { user, getAccessToken } = useAuth();
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<Error | null>(null);
 
-  const getAccessToken = async () => {
+  const getCalendarList = useCallback(async (): Promise<Calendar[]> => {
     if (!user) {
-      throw new Error("User is not authenticated");
+      throw new Error("ユーザーが認証されていません");
     }
-    return user.getIdToken();
-  };
 
-  const createCalendarEvent = async (event: Event) => {
     try {
       setLoading(true);
+      setError(null);
+
       const accessToken = await getAccessToken();
       const response = await fetch("/api/calendar", {
         method: "POST",
         headers: {
           "Content-Type": "application/json",
-        },
-        body: JSON.stringify({
-          action: "createEvent",
-          accessToken,
-          event,
-        }),
-      });
-
-      if (!response.ok) {
-        const error = await response.json();
-        throw new Error(error.error || "Failed to create calendar event");
-      }
-
-      return await response.json();
-    } catch (error) {
-      setError(error as Error);
-      throw error;
-    } finally {
-      setLoading(false);
-    }
-  };
-
-  const getFreeBusy = async (
-    timeMin: Date,
-    timeMax: Date,
-    calendarIds: string[]
-  ) => {
-    try {
-      setLoading(true);
-      const accessToken = await getAccessToken();
-      const response = await fetch("/api/calendar", {
-        method: "POST",
-        headers: {
-          "Content-Type": "application/json",
-        },
-        body: JSON.stringify({
-          action: "getFreeBusy",
-          accessToken,
-          timeMin,
-          timeMax,
-          calendarIds,
-        }),
-      });
-
-      if (!response.ok) {
-        const error = await response.json();
-        throw new Error(error.error || "Failed to get free/busy information");
-      }
-
-      return await response.json();
-    } catch (error) {
-      setError(error as Error);
-      throw error;
-    } finally {
-      setLoading(false);
-    }
-  };
-
-  const getCalendarList = async () => {
-    try {
-      setLoading(true);
-      const accessToken = await getAccessToken();
-      const response = await fetch("/api/calendar", {
-        method: "POST",
-        headers: {
-          "Content-Type": "application/json",
+          Authorization: `Bearer ${accessToken}`,
         },
         body: JSON.stringify({
           action: "getCalendarList",
-          accessToken,
         }),
       });
 
       if (!response.ok) {
-        const error = await response.json();
-        throw new Error(error.error || "Failed to get calendar list");
+        const errorData = await response.json();
+        throw new Error(
+          errorData.message || "カレンダー一覧の取得に失敗しました"
+        );
       }
 
       return await response.json();
@@ -109,13 +60,107 @@ export const useGoogleCalendar = () => {
     } finally {
       setLoading(false);
     }
-  };
+  }, [user, getAccessToken]);
+
+  const getFreeBusy = useCallback(
+    async (
+      startDate: Date,
+      endDate: Date,
+      calendarIds: string[]
+    ): Promise<FreeBusyResponse> => {
+      if (!user) {
+        throw new Error("ユーザーが認証されていません");
+      }
+
+      try {
+        setLoading(true);
+        setError(null);
+
+        const accessToken = await getAccessToken();
+        const response = await fetch("/api/calendar", {
+          method: "POST",
+          headers: {
+            "Content-Type": "application/json",
+            Authorization: `Bearer ${accessToken}`,
+          },
+          body: JSON.stringify({
+            action: "getFreeBusy",
+            startDate: startDate.toISOString(),
+            endDate: endDate.toISOString(),
+            calendarIds,
+          }),
+        });
+
+        if (!response.ok) {
+          const errorData = await response.json();
+          throw new Error(errorData.message || "空き時間の取得に失敗しました");
+        }
+
+        return await response.json();
+      } catch (error) {
+        setError(error as Error);
+        throw error;
+      } finally {
+        setLoading(false);
+      }
+    },
+    [user, getAccessToken]
+  );
+
+  const createEvent = useCallback(
+    async (
+      calendarId: string,
+      event: {
+        summary: string;
+        description?: string;
+        start: { dateTime: string };
+        end: { dateTime: string };
+        attendees?: { email: string }[];
+      }
+    ) => {
+      if (!user) {
+        throw new Error("ユーザーが認証されていません");
+      }
+
+      try {
+        setLoading(true);
+        setError(null);
+
+        const accessToken = await getAccessToken();
+        const response = await fetch("/api/calendar", {
+          method: "POST",
+          headers: {
+            "Content-Type": "application/json",
+            Authorization: `Bearer ${accessToken}`,
+          },
+          body: JSON.stringify({
+            action: "createEvent",
+            calendarId,
+            event,
+          }),
+        });
+
+        if (!response.ok) {
+          const errorData = await response.json();
+          throw new Error(errorData.message || "イベントの作成に失敗しました");
+        }
+
+        return await response.json();
+      } catch (error) {
+        setError(error as Error);
+        throw error;
+      } finally {
+        setLoading(false);
+      }
+    },
+    [user, getAccessToken]
+  );
 
   return {
     loading,
     error,
-    createCalendarEvent,
-    getFreeBusy,
     getCalendarList,
+    getFreeBusy,
+    createEvent,
   };
 };
