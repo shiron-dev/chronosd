@@ -36,7 +36,14 @@ export const useAuth = () => {
       provider.addScope("https://www.googleapis.com/auth/calendar.events");
       provider.addScope("https://www.googleapis.com/auth/calendar.readonly");
 
-      await signInWithPopup(auth, provider);
+      const result = await signInWithPopup(auth, provider);
+      const credential = GoogleAuthProvider.credentialFromResult(result);
+      if (!credential?.accessToken) {
+        throw new Error("アクセストークンの取得に失敗しました");
+      }
+
+      // アクセストークンをローカルストレージに保存
+      localStorage.setItem("googleAccessToken", credential.accessToken);
     } catch (error) {
       setError(error as Error);
       throw error;
@@ -52,6 +59,7 @@ export const useAuth = () => {
 
       const auth = getAuth(app);
       await auth.signOut();
+      localStorage.removeItem("googleAccessToken");
     } catch (error) {
       setError(error as Error);
       throw error;
@@ -66,18 +74,15 @@ export const useAuth = () => {
     }
 
     try {
-      const auth = getAuth(app);
-      const currentUser = auth.currentUser;
-      if (!currentUser) {
-        throw new Error("ユーザーが認証されていません");
+      // ローカルストレージからアクセストークンを取得
+      const accessToken = localStorage.getItem("googleAccessToken");
+      if (!accessToken) {
+        // アクセストークンがない場合は再認証
+        await signInWithGoogle();
+        return localStorage.getItem("googleAccessToken") || "";
       }
 
-      const token = await currentUser.getIdToken();
-      if (!token) {
-        throw new Error("アクセストークンの取得に失敗しました");
-      }
-
-      return token;
+      return accessToken;
     } catch (error) {
       setError(error as Error);
       throw error;

@@ -9,6 +9,11 @@ interface Calendar {
   primary?: boolean;
 }
 
+interface TimeSlot {
+  start: Date;
+  end: Date;
+}
+
 interface FreeBusyResponse {
   calendars: {
     [key: string]: {
@@ -66,14 +71,23 @@ export const useGoogleCalendar = () => {
     }
   }, [user, getAccessToken]);
 
-  const getFreeBusy = useCallback(
+  const getFreeTimeSlots = useCallback(
     async (
       startDate: Date,
       endDate: Date,
-      calendarIds: string[]
-    ): Promise<FreeBusyResponse> => {
+      calendarIds: string[],
+      durationMinutes: number = 30
+    ): Promise<TimeSlot[]> => {
       if (!user) {
         throw new Error("ユーザーが認証されていません");
+      }
+
+      if (!startDate || !endDate) {
+        throw new Error("開始日時と終了日時を指定してください");
+      }
+
+      if (!calendarIds.length) {
+        throw new Error("カレンダーIDを指定してください");
       }
 
       try {
@@ -89,8 +103,8 @@ export const useGoogleCalendar = () => {
           },
           body: JSON.stringify({
             action: "getFreeBusy",
-            startDate: startDate.toISOString(),
-            endDate: endDate.toISOString(),
+            timeMin: startDate.toISOString(),
+            timeMax: endDate.toISOString(),
             calendarIds,
           }),
         });
@@ -100,7 +114,46 @@ export const useGoogleCalendar = () => {
           throw new Error(errorData.message || "空き時間の取得に失敗しました");
         }
 
-        return await response.json();
+        const freeBusyData = (await response.json()) as FreeBusyResponse;
+        const busySlots = Object.values(freeBusyData.calendars)
+          .flatMap((calendar) => calendar.busy)
+          .map((slot) => ({
+            start: new Date(slot.start),
+            end: new Date(slot.end),
+          }))
+          .sort((a, b) => a.start.getTime() - b.start.getTime());
+
+        // 空き時間の最大区間を計算
+        const freeSlots: TimeSlot[] = [];
+        let currentStart = new Date(startDate);
+
+        for (const busySlot of busySlots) {
+          if (busySlot.start > currentStart) {
+            const duration = busySlot.start.getTime() - currentStart.getTime();
+            if (duration >= durationMinutes * 60 * 1000) {
+              freeSlots.push({
+                start: new Date(currentStart),
+                end: new Date(busySlot.start),
+              });
+            }
+          }
+          currentStart = new Date(
+            Math.max(currentStart.getTime(), busySlot.end.getTime())
+          );
+        }
+
+        // 最後の空き時間を追加
+        if (currentStart < endDate) {
+          const duration = endDate.getTime() - currentStart.getTime();
+          if (duration >= durationMinutes * 60 * 1000) {
+            freeSlots.push({
+              start: new Date(currentStart),
+              end: new Date(endDate),
+            });
+          }
+        }
+
+        return freeSlots;
       } catch (error) {
         setError(error as Error);
         throw error;
@@ -164,7 +217,7 @@ export const useGoogleCalendar = () => {
     loading,
     error,
     getCalendarList,
-    getFreeBusy,
+    getFreeTimeSlots,
     createEvent,
   };
 };
