@@ -72,14 +72,12 @@ export const useAuth = () => {
         throw new Error("ユーザーが認証されていません");
       }
 
-      const credential = GoogleAuthProvider.credentialFromResult(
-        await signInWithPopup(auth, new GoogleAuthProvider())
-      );
-      if (!credential?.accessToken) {
+      const token = await currentUser.getIdToken();
+      if (!token) {
         throw new Error("アクセストークンの取得に失敗しました");
       }
 
-      return credential.accessToken;
+      return token;
     } catch (error) {
       setError(error as Error);
       throw error;

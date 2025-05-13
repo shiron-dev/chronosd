@@ -20,6 +20,10 @@ interface FreeBusyResponse {
   };
 }
 
+interface ErrorResponse {
+  message: string;
+}
+
 export const useGoogleCalendar = () => {
   const { user, getAccessToken } = useAuth();
   const [loading, setLoading] = useState(false);
@@ -47,7 +51,7 @@ export const useGoogleCalendar = () => {
       });
 
       if (!response.ok) {
-        const errorData = await response.json();
+        const errorData = (await response.json()) as ErrorResponse;
         throw new Error(
           errorData.message || "カレンダー一覧の取得に失敗しました"
         );
@@ -92,7 +96,7 @@ export const useGoogleCalendar = () => {
         });
 
         if (!response.ok) {
-          const errorData = await response.json();
+          const errorData = (await response.json()) as ErrorResponse;
           throw new Error(errorData.message || "空き時間の取得に失敗しました");
         }
 
@@ -141,7 +145,7 @@ export const useGoogleCalendar = () => {
         });
 
         if (!response.ok) {
-          const errorData = await response.json();
+          const errorData = (await response.json()) as ErrorResponse;
           throw new Error(errorData.message || "イベントの作成に失敗しました");
         }
 
