@@ -13,8 +13,9 @@ import {
   CircularProgress,
 } from "@mui/material";
 import { useGoogleCalendar } from "@/hooks/useGoogleCalendar";
-import { CalendarView } from "./CalendarView";
+import { WeeklyCalendarView } from "./WeeklyCalendarView";
 import { useAuth } from "@/hooks/useAuth";
+import { startOfWeek } from "date-fns";
 
 interface CalendarSelectorProps {
   startDate: Date;
@@ -108,9 +109,8 @@ export const CalendarSelector = ({
       </FormControl>
 
       {selectedCalendars.length > 0 ? (
-        <CalendarView
-          startDate={startDate}
-          endDate={endDate}
+        <WeeklyCalendarView
+          weekStartDate={startOfWeek(startDate, { weekStartsOn: 0 })}
           freeTimeSlots={freeTimeSlots}
           onTimeSlotSelect={onTimeSlotSelect}
           onTimeSlotDelete={handleTimeSlotDelete}
