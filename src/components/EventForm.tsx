@@ -31,6 +31,7 @@ import { useAvailability } from '@/hooks/useAvailability';
 import { useAuth } from '@/hooks/useAuth';
 import { Event } from '@/lib/types/event';
 import { CalendarSelector } from './CalendarSelector';
+import { startOfDay, addDays } from 'date-fns';
 
 export const EventForm = () => {
   const router = useRouter();
@@ -46,8 +47,8 @@ export const EventForm = () => {
   const [duration, setDuration] = useState(60);
   const [participants, setParticipants] = useState("");
   const [responseDeadline, setResponseDeadline] = useState<Date | null>(null);
-  const [startDate, setStartDate] = useState<Date | null>(null);
-  const [endDate, setEndDate] = useState<Date | null>(null);
+  const [startDate, setStartDate] = useState<Date>(startOfDay(new Date()));
+  const [endDate, setEndDate] = useState<Date>(addDays(startOfDay(new Date()), 7));
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -65,11 +66,6 @@ export const EventForm = () => {
 
     if (!responseDeadline) {
       setError("回答期限を設定してください");
-      return;
-    }
-
-    if (!startDate || !endDate) {
-      setError("開始日時と終了日時を設定してください");
       return;
     }
 
@@ -108,46 +104,6 @@ export const EventForm = () => {
 
   const handleDurationChange = (e: SelectChangeEvent<number>) => {
     setDuration(e.target.value as number);
-  };
-
-  const handleSearchAvailability = async () => {
-    if (!startDate || !endDate) {
-      setError('開始日時と終了日時を入力してください');
-      return;
-    }
-
-    try {
-      setLoading(true);
-      setError(null);
-
-      const timeSlots = await getAvailableTimeSlots(
-        startDate,
-        endDate,
-        duration
-      );
-
-      setSelectedDates(timeSlots);
-    } catch (err) {
-      setError(err instanceof Error ? err.message : '空き時間の取得に失敗しました');
-    } finally {
-      setLoading(false);
-    }
-  };
-
-  const handleDateSelection = (date: { start: Date; end: Date }) => {
-    setSelectedDates(prev => {
-      const isSelected = prev.some(
-        d => d.start.getTime() === date.start.getTime() && d.end.getTime() === date.end.getTime()
-      );
-
-      if (isSelected) {
-        return prev.filter(
-          d => !(d.start.getTime() === date.start.getTime() && d.end.getTime() === date.end.getTime())
-        );
-      } else {
-        return [...prev, date];
-      }
-    });
   };
 
   const handleTimeSlotSelect = (start: Date, end: Date) => {
@@ -222,7 +178,43 @@ export const EventForm = () => {
             <Typography variant="h6" gutterBottom>
               候補日時
             </Typography>
-            <CalendarSelector onTimeSlotSelect={handleTimeSlotSelect} />
+
+            <Box sx={{ display: 'flex', gap: 2 }}>
+              <Box sx={{ flex: 1 }}>
+                <DateTimePicker
+                  label="開始日時"
+                  value={startDate}
+                  onChange={(newValue) => {
+                    if (newValue) setStartDate(newValue);
+                  }}
+                  slotProps={{
+                    textField: {
+                      fullWidth: true,
+                    },
+                  }}
+                />
+              </Box>
+              <Box sx={{ flex: 1 }}>
+                <DateTimePicker
+                  label="終了日時"
+                  value={endDate}
+                  onChange={(newValue) => {
+                    if (newValue) setEndDate(newValue);
+                  }}
+                  slotProps={{
+                    textField: {
+                      fullWidth: true,
+                    },
+                  }}
+                />
+              </Box>
+            </Box>
+
+            <CalendarSelector
+              startDate={startDate}
+              endDate={endDate}
+              onTimeSlotSelect={handleTimeSlotSelect}
+            />
 
             {error && (
               <Alert severity="error" sx={{ mt: 2 }}>
@@ -241,7 +233,7 @@ export const EventForm = () => {
               <Button
                 type="submit"
                 variant="contained"
-                disabled={loading || !startDate || !endDate}
+                disabled={loading}
               >
                 {loading ? '作成中...' : '作成'}
               </Button>

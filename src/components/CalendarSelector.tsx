@@ -11,10 +11,12 @@ import {
   Chip,
   Stack,
   CircularProgress,
+  Alert,
 } from "@mui/material";
 import { useGoogleCalendar } from "@/hooks/useGoogleCalendar";
 import { format } from "date-fns";
 import { ja } from "date-fns/locale";
+import { useAuth } from "@/hooks/useAuth";
 
 interface CalendarSelectorProps {
   startDate: Date;
@@ -27,14 +29,18 @@ export const CalendarSelector = ({
   endDate,
   onTimeSlotSelect,
 }: CalendarSelectorProps) => {
-  const { getCalendarList, getFreeTimeSlots, loading, error } = useGoogleCalendar();
+  const { user } = useAuth();
+  const { getCalendarList, getFreeTimeSlots, loading, error } = useGoogleCalendar(); // Must not include useEffect deps
   const [calendars, setCalendars] = useState<Array<{ id: string; summary: string }>>([]);
   const [selectedCalendars, setSelectedCalendars] = useState<string[]>([]);
   const [freeTimeSlots, setFreeTimeSlots] = useState<Array<{ start: Date; end: Date }>>([]);
 
   useEffect(() => {
-    console.log("fetch calenders")
     const fetchCalendars = async () => {
+      if (!user) {
+        return;
+      }
+
       try {
         const calendarList = await getCalendarList();
         setCalendars(calendarList);
@@ -49,11 +55,11 @@ export const CalendarSelector = ({
     };
 
     fetchCalendars();
-  }, []);
+  }, [user]);
 
   useEffect(() => {
     const fetchFreeTimeSlots = async () => {
-      if (selectedCalendars.length === 0) return;
+      if (!user || selectedCalendars.length === 0) return;
 
       try {
         const slots = await getFreeTimeSlots(startDate, endDate, selectedCalendars);
@@ -64,11 +70,19 @@ export const CalendarSelector = ({
     };
 
     fetchFreeTimeSlots();
-  }, [startDate, endDate, selectedCalendars]);
+  }, [user, startDate, endDate, selectedCalendars]);
 
   const handleCalendarChange = (event: any) => {
     setSelectedCalendars(event.target.value);
   };
+
+  if (!user) {
+    return (
+      <Alert severity="warning" sx={{ mt: 2 }}>
+        カレンダーを表示するにはログインが必要です。
+      </Alert>
+    );
+  }
 
   if (loading) {
     return (
@@ -81,7 +95,7 @@ export const CalendarSelector = ({
   if (error) {
     return (
       <Box p={3}>
-        <Typography color="error">{error.message}</Typography>
+        <Alert severity="error">{error.message}</Alert>
       </Box>
     );
   }
