@@ -19,15 +19,18 @@ import {
   CardContent,
   Checkbox,
   FormControlLabel,
+  Alert,
+  SelectChangeEvent,
 } from '@mui/material';
 import { DateTimePicker } from '@mui/x-date-pickers/DateTimePicker';
 import { LocalizationProvider } from '@mui/x-date-pickers/LocalizationProvider';
 import { AdapterDateFns } from '@mui/x-date-pickers/AdapterDateFns';
-import ja from 'date-fns/locale/ja';
+import { ja } from 'date-fns/locale';
 import { useEvent } from '@/hooks/useEvent';
 import { useAvailability } from '@/hooks/useAvailability';
 import { useAuth } from '@/hooks/useAuth';
 import { Event } from '@/lib/types/event';
+import { CalendarSelector } from './CalendarSelector';
 
 export const EventForm = () => {
   const router = useRouter();
@@ -38,72 +41,77 @@ export const EventForm = () => {
   const [error, setError] = useState<string | null>(null);
   const [selectedDates, setSelectedDates] = useState<{ start: Date; end: Date }[]>([]);
 
-  const [formData, setFormData] = useState({
-    title: '',
-    description: '',
-    duration: 60,
-    participants: '',
-    responseDeadline: null as Date | null,
-    startDate: null as Date | null,
-    endDate: null as Date | null,
-  });
+  const [title, setTitle] = useState("");
+  const [description, setDescription] = useState("");
+  const [duration, setDuration] = useState(60);
+  const [participants, setParticipants] = useState("");
+  const [responseDeadline, setResponseDeadline] = useState<Date | null>(null);
+  const [startDate, setStartDate] = useState<Date | null>(null);
+  const [endDate, setEndDate] = useState<Date | null>(null);
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-    setLoading(true);
     setError(null);
 
+    if (!user) {
+      setError("ユーザーが認証されていません");
+      return;
+    }
+
+    if (!title) {
+      setError("タイトルを入力してください");
+      return;
+    }
+
+    if (!responseDeadline) {
+      setError("回答期限を設定してください");
+      return;
+    }
+
+    if (!startDate || !endDate) {
+      setError("開始日時と終了日時を設定してください");
+      return;
+    }
+
     try {
-      if (!user) {
-        throw new Error("ユーザーが認証されていません");
-      }
-
-      // 参加者のメールアドレスを配列に変換（空の場合は空配列）
-      const participantEmails = formData.participants
-        .split(',')
-        .map(email => email.trim())
-        .filter(email => email);
-
-      // イベントを作成
       const eventId = await createEvent({
-        title: formData.title,
-        description: formData.description,
-        duration: formData.duration,
+        title,
+        description,
+        duration,
         organizerId: user.uid,
-        participants: participantEmails.map(email => ({
-          id: '', // TODO: ユーザーIDを生成または取得
-          name: email.split('@')[0], // メールアドレスの@より前を名前として使用
-          email,
-          response: 'pending',
-        })),
-        candidateDates: selectedDates.map(date => ({
-          start: date.start,
-          end: date.end,
+        participants: [],
+        status: "draft",
+        responseDeadline,
+        candidateDates: [{
+          start: startDate,
+          end: endDate,
           selectedBy: [],
-        })),
-        status: 'draft',
-        responseDeadline: formData.responseDeadline,
+        }],
       });
 
-      // イベント詳細ページに遷移
       router.push(`/events/${eventId}`);
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'イベントの作成に失敗しました');
-    } finally {
-      setLoading(false);
+      setError(err instanceof Error ? err.message : "イベントの作成に失敗しました");
     }
   };
 
-  const handleChange = (e: React.ChangeEvent<HTMLInputElement | { name?: string; value: unknown }>) => {
+  const handleChange = (e: React.ChangeEvent<HTMLInputElement>) => {
     const { name, value } = e.target;
-    setFormData(prev => ({
-      ...prev,
-      [name as string]: value,
-    }));
+    if (name === 'participants') {
+      setParticipants(value);
+    } else if (name === 'title') {
+      setTitle(value);
+    } else if (name === 'description') {
+      setDescription(value);
+    }
+  };
+
+  const handleDurationChange = (e: SelectChangeEvent<number>) => {
+    setDuration(e.target.value as number);
   };
 
   const handleSearchAvailability = async () => {
-    if (!formData.startDate || !formData.endDate) {
+    if (!startDate || !endDate) {
       setError('開始日時と終了日時を入力してください');
       return;
     }
@@ -113,9 +121,9 @@ export const EventForm = () => {
       setError(null);
 
       const timeSlots = await getAvailableTimeSlots(
-        formData.startDate,
-        formData.endDate,
-        formData.duration
+        startDate,
+        endDate,
+        duration
       );
 
       setSelectedDates(timeSlots);
@@ -142,6 +150,11 @@ export const EventForm = () => {
     });
   };
 
+  const handleTimeSlotSelect = (start: Date, end: Date) => {
+    setStartDate(start);
+    setEndDate(end);
+  };
+
   return (
     <LocalizationProvider dateAdapter={AdapterDateFns} adapterLocale={ja}>
       <Paper sx={{ p: 3, maxWidth: 800, mx: 'auto' }}>
@@ -152,7 +165,7 @@ export const EventForm = () => {
               fullWidth
               label="イベント名"
               name="title"
-              value={formData.title}
+              value={title}
               onChange={handleChange}
             />
 
@@ -162,7 +175,7 @@ export const EventForm = () => {
               rows={4}
               label="説明"
               name="description"
-              value={formData.description}
+              value={description}
               onChange={handleChange}
             />
 
@@ -170,8 +183,8 @@ export const EventForm = () => {
               <InputLabel>所要時間</InputLabel>
               <Select
                 name="duration"
-                value={formData.duration}
-                onChange={handleChange}
+                value={duration}
+                onChange={handleDurationChange}
                 label="所要時間"
               >
                 <MenuItem value={30}>30分</MenuItem>
@@ -187,113 +200,34 @@ export const EventForm = () => {
               rows={3}
               label="参加者（メールアドレスをカンマ区切りで入力）"
               name="participants"
-              value={formData.participants}
+              value={participants}
               onChange={handleChange}
               helperText="例: user1@example.com, user2@example.com（任意）"
             />
 
             <DateTimePicker
               label="回答期限"
-              value={formData.responseDeadline}
+              value={responseDeadline}
               onChange={(newValue) => {
-                setFormData(prev => ({
-                  ...prev,
-                  responseDeadline: newValue,
-                }));
+                setResponseDeadline(newValue);
               }}
               slotProps={{
                 textField: {
                   fullWidth: true,
-                  helperText: "任意",
+                  required: true,
                 },
               }}
             />
 
-            <Box sx={{ borderTop: 1, borderColor: 'divider', pt: 3 }}>
-              <Typography variant="h6" gutterBottom>
-                候補日時の設定
-              </Typography>
-
-              <Grid container spacing={2} sx={{ mb: 2 }}>
-                <Grid item xs={12} sm={6}>
-                  <DateTimePicker
-                    label="開始日時"
-                    value={formData.startDate}
-                    onChange={(newValue) => {
-                      setFormData(prev => ({
-                        ...prev,
-                        startDate: newValue,
-                      }));
-                    }}
-                    slotProps={{
-                      textField: {
-                        fullWidth: true,
-                      },
-                    }}
-                  />
-                </Grid>
-                <Grid item xs={12} sm={6}>
-                  <DateTimePicker
-                    label="終了日時"
-                    value={formData.endDate}
-                    onChange={(newValue) => {
-                      setFormData(prev => ({
-                        ...prev,
-                        endDate: newValue,
-                      }));
-                    }}
-                    slotProps={{
-                      textField: {
-                        fullWidth: true,
-                      },
-                    }}
-                  />
-                </Grid>
-              </Grid>
-
-              <Button
-                variant="outlined"
-                onClick={handleSearchAvailability}
-                disabled={loading || !formData.startDate || !formData.endDate}
-                sx={{ mb: 2 }}
-              >
-                空き時間を検索
-              </Button>
-
-              <Grid container spacing={2}>
-                {selectedDates.map((date, index) => (
-                  <Grid item xs={12} sm={6} md={4} key={index}>
-                    <Card>
-                      <CardContent>
-                        <FormControlLabel
-                          control={
-                            <Checkbox
-                              checked={true}
-                              onChange={() => handleDateSelection(date)}
-                            />
-                          }
-                          label={
-                            <Box>
-                              <Typography variant="body2">
-                                {date.start.toLocaleString()}
-                              </Typography>
-                              <Typography variant="body2" color="text.secondary">
-                                {date.end.toLocaleString()}
-                              </Typography>
-                            </Box>
-                          }
-                        />
-                      </CardContent>
-                    </Card>
-                  </Grid>
-                ))}
-              </Grid>
-            </Box>
+            <Typography variant="h6" gutterBottom>
+              候補日時
+            </Typography>
+            <CalendarSelector onTimeSlotSelect={handleTimeSlotSelect} />
 
             {error && (
-              <Typography color="error" variant="body2">
+              <Alert severity="error" sx={{ mt: 2 }}>
                 {error}
-              </Typography>
+              </Alert>
             )}
 
             <Box sx={{ display: 'flex', justifyContent: 'flex-end', gap: 2 }}>
@@ -307,7 +241,7 @@ export const EventForm = () => {
               <Button
                 type="submit"
                 variant="contained"
-                disabled={loading || selectedDates.length === 0}
+                disabled={loading || !startDate || !endDate}
               >
                 {loading ? '作成中...' : '作成'}
               </Button>

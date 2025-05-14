@@ -33,6 +33,7 @@ export const CalendarSelector = ({
   const [freeTimeSlots, setFreeTimeSlots] = useState<Array<{ start: Date; end: Date }>>([]);
 
   useEffect(() => {
+    console.log("fetch calenders")
     const fetchCalendars = async () => {
       try {
         const calendarList = await getCalendarList();
@@ -48,7 +49,7 @@ export const CalendarSelector = ({
     };
 
     fetchCalendars();
-  }, [getCalendarList]);
+  }, []);
 
   useEffect(() => {
     const fetchFreeTimeSlots = async () => {
@@ -63,7 +64,7 @@ export const CalendarSelector = ({
     };
 
     fetchFreeTimeSlots();
-  }, [getFreeTimeSlots, startDate, endDate, selectedCalendars]);
+  }, [startDate, endDate, selectedCalendars]);
 
   const handleCalendarChange = (event: any) => {
     setSelectedCalendars(event.target.value);
