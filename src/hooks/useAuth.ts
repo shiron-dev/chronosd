@@ -5,6 +5,7 @@ import {
   getAuth,
   signInWithPopup,
   GoogleAuthProvider,
+  signOut as firebaseSignOut,
   onAuthStateChanged,
   User,
 } from "firebase/auth";
@@ -13,7 +14,7 @@ import { app } from "@/lib/firebase/config";
 export const useAuth = () => {
   const [user, setUser] = useState<User | null>(null);
   const [loading, setLoading] = useState(true);
-  const [error, setError] = useState<Error | null>(null);
+  const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
     const auth = getAuth(app);
@@ -44,9 +45,10 @@ export const useAuth = () => {
 
       // アクセストークンをローカルストレージに保存
       localStorage.setItem("googleAccessToken", credential.accessToken);
-    } catch (error) {
-      setError(error as Error);
-      throw error;
+      setUser(result.user);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "ログインに失敗しました");
+      throw err;
     } finally {
       setLoading(false);
     }
@@ -58,11 +60,12 @@ export const useAuth = () => {
       setError(null);
 
       const auth = getAuth(app);
-      await auth.signOut();
+      await firebaseSignOut(auth);
       localStorage.removeItem("googleAccessToken");
-    } catch (error) {
-      setError(error as Error);
-      throw error;
+      setUser(null);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "ログアウトに失敗しました");
+      throw err;
     } finally {
       setLoading(false);
     }
@@ -83,9 +86,11 @@ export const useAuth = () => {
       }
 
       return accessToken;
-    } catch (error) {
-      setError(error as Error);
-      throw error;
+    } catch (err) {
+      setError(
+        err instanceof Error ? err.message : "予期せぬエラーが発生しました"
+      );
+      throw err;
     }
   };
 

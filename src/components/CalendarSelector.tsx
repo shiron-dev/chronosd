@@ -7,15 +7,13 @@ import {
   InputLabel,
   Select,
   MenuItem,
-  Typography,
   Chip,
-  Stack,
-  CircularProgress,
+  Typography,
   Alert,
+  CircularProgress,
 } from "@mui/material";
 import { useGoogleCalendar } from "@/hooks/useGoogleCalendar";
-import { format } from "date-fns";
-import { ja } from "date-fns/locale";
+import { CalendarView } from "./CalendarView";
 import { useAuth } from "@/hooks/useAuth";
 
 interface CalendarSelectorProps {
@@ -30,80 +28,60 @@ export const CalendarSelector = ({
   onTimeSlotSelect,
 }: CalendarSelectorProps) => {
   const { user } = useAuth();
-  const { getCalendarList, getFreeTimeSlots, loading, error } = useGoogleCalendar(); // Must not include useEffect deps
-  const [calendars, setCalendars] = useState<Array<{ id: string; summary: string }>>([]);
+  const {
+    loading,
+    error,
+    calendars,
+    freeTimeSlots,
+    getCalendarList,
+    getFreeTimeSlots,
+  } = useGoogleCalendar();
   const [selectedCalendars, setSelectedCalendars] = useState<string[]>([]);
-  const [freeTimeSlots, setFreeTimeSlots] = useState<Array<{ start: Date; end: Date }>>([]);
 
   useEffect(() => {
-    const fetchCalendars = async () => {
-      if (!user) {
-        return;
-      }
-
-      try {
-        const calendarList = await getCalendarList();
-        setCalendars(calendarList);
-        // デフォルトでプライマリカレンダーを選択
-        const primaryCalendar = calendarList.find((cal) => cal.primary);
-        if (primaryCalendar) {
-          setSelectedCalendars([primaryCalendar.id]);
-        }
-      } catch (error) {
-        console.error("カレンダー一覧の取得に失敗しました:", error);
-      }
-    };
-
-    fetchCalendars();
+    if (user) {
+      getCalendarList();
+    }
   }, [user]);
 
   useEffect(() => {
-    const fetchFreeTimeSlots = async () => {
-      if (!user || selectedCalendars.length === 0) return;
-
-      try {
-        const slots = await getFreeTimeSlots(startDate, endDate, selectedCalendars);
-        setFreeTimeSlots(slots);
-      } catch (error) {
-        console.error("空き時間の取得に失敗しました:", error);
-      }
-    };
-
-    fetchFreeTimeSlots();
-  }, [user, startDate, endDate, selectedCalendars]);
+    if (selectedCalendars.length > 0) {
+      getFreeTimeSlots(selectedCalendars, startDate, endDate);
+    }
+  }, [selectedCalendars, startDate, endDate]);
 
   const handleCalendarChange = (event: any) => {
     setSelectedCalendars(event.target.value);
   };
 
+  const handleTimeSlotDelete = (start: Date, end: Date) => {
+    // 空き時間の削除処理（必要に応じて実装）
+  };
+
   if (!user) {
     return (
-      <Alert severity="warning" sx={{ mt: 2 }}>
-        カレンダーを表示するにはログインが必要です。
+      <Alert severity="info">
+        カレンダーを表示するにはログインが必要です
       </Alert>
     );
   }
 
   if (loading) {
     return (
-      <Box display="flex" justifyContent="center" p={3}>
+      <Box sx={{ display: "flex", justifyContent: "center", p: 3 }}>
         <CircularProgress />
       </Box>
     );
   }
 
   if (error) {
-    return (
-      <Box p={3}>
-        <Alert severity="error">{error.message}</Alert>
-      </Box>
-    );
+    return <Alert severity="error">{error}</Alert>;
   }
 
   return (
-    <Box>
-      <FormControl fullWidth sx={{ mb: 3 }}>
-        <InputLabel>カレンダー</InputLabel>
+    <Box sx={{ width: "100%" }}>
+      <FormControl fullWidth sx={{ mb: 2 }}>
+        <InputLabel>カレンダーを選択</InputLabel>
         <Select
           multiple
           value={selectedCalendars}
@@ -113,13 +91,15 @@ export const CalendarSelector = ({
               {selected.map((value) => (
                 <Chip
                   key={value}
-                  label={calendars.find((cal) => cal.id === value)?.summary}
+                  label={
+                    calendars.find((cal) => cal.id === value)?.summary || value
+                  }
                 />
               ))}
             </Box>
           )}
         >
-          {calendars.map((calendar) => (
+          {calendars && calendars.map((calendar) => (
             <MenuItem key={calendar.id} value={calendar.id}>
               {calendar.summary}
             </MenuItem>
@@ -127,28 +107,19 @@ export const CalendarSelector = ({
         </Select>
       </FormControl>
 
-      <Typography variant="h6" gutterBottom>
-        空き時間
-      </Typography>
-      <Stack spacing={1}>
-        {freeTimeSlots.map((slot, index) => (
-          <Chip
-            key={index}
-            label={`${format(slot.start, "M月d日 HH:mm", { locale: ja })} - ${format(
-              slot.end,
-              "HH:mm",
-              { locale: ja }
-            )}`}
-            onClick={() => onTimeSlotSelect(slot.start, slot.end)}
-            sx={{ justifyContent: "flex-start" }}
-          />
-        ))}
-        {freeTimeSlots.length === 0 && (
-          <Typography color="text.secondary">
-            指定された期間内に空き時間が見つかりませんでした。
-          </Typography>
-        )}
-      </Stack>
+      {selectedCalendars.length > 0 ? (
+        <CalendarView
+          startDate={startDate}
+          endDate={endDate}
+          freeTimeSlots={freeTimeSlots}
+          onTimeSlotSelect={onTimeSlotSelect}
+          onTimeSlotDelete={handleTimeSlotDelete}
+        />
+      ) : (
+        <Typography variant="body1" color="text.secondary" align="center">
+          カレンダーを選択してください
+        </Typography>
+      )}
     </Box>
   );
 }; 

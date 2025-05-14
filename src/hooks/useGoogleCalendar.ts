@@ -2,6 +2,13 @@
 
 import { useState, useCallback } from "react";
 import { useAuth } from "./useAuth";
+import { TimeSlot } from "@/lib/types/timeSlot";
+import {
+  startOfDay,
+  endOfDay,
+  eachDayOfInterval,
+  isWithinInterval,
+} from "date-fns";
 
 interface Calendar {
   id: string;
@@ -9,12 +16,9 @@ interface Calendar {
   primary?: boolean;
 }
 
-interface TimeSlot {
-  start: Date;
-  end: Date;
-}
-
 interface FreeBusyResponse {
+  timeMin: string;
+  timeMax: string;
   calendars: {
     [key: string]: {
       busy: Array<{
@@ -26,23 +30,26 @@ interface FreeBusyResponse {
 }
 
 interface ErrorResponse {
-  message: string;
+  error?: string;
 }
 
 export const useGoogleCalendar = () => {
   const { user, getAccessToken } = useAuth();
   const [loading, setLoading] = useState(false);
-  const [error, setError] = useState<Error | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const [calendars, setCalendars] = useState<Calendar[]>([]);
+  const [freeTimeSlots, setFreeTimeSlots] = useState<TimeSlot[]>([]);
 
-  const getCalendarList = useCallback(async (): Promise<Calendar[]> => {
+  const getCalendarList = useCallback(async () => {
     if (!user) {
-      throw new Error("ユーザーが認証されていません");
+      setError("ログインが必要です");
+      return;
     }
 
-    try {
-      setLoading(true);
-      setError(null);
+    setLoading(true);
+    setError(null);
 
+    try {
       const accessToken = await getAccessToken();
       const response = await fetch("/api/calendar", {
         method: "POST",
@@ -58,42 +65,41 @@ export const useGoogleCalendar = () => {
       if (!response.ok) {
         const errorData = (await response.json()) as ErrorResponse;
         throw new Error(
-          errorData.message || "カレンダー一覧の取得に失敗しました"
+          errorData.error || "カレンダーリストの取得に失敗しました"
         );
       }
-
-      return await response.json();
-    } catch (error) {
-      setError(error as Error);
-      throw error;
+      const data = (await response.json()) as Calendar[];
+      setCalendars(data);
+    } catch (err) {
+      setError(
+        err instanceof Error ? err.message : "予期せぬエラーが発生しました"
+      );
     } finally {
       setLoading(false);
     }
   }, [user, getAccessToken]);
 
   const getFreeTimeSlots = useCallback(
-    async (
-      startDate: Date,
-      endDate: Date,
-      calendarIds: string[],
-      durationMinutes: number = 30
-    ): Promise<TimeSlot[]> => {
+    async (calendarIds: string[], startDate: Date, endDate: Date) => {
       if (!user) {
-        throw new Error("ユーザーが認証されていません");
+        setError("ログインが必要です");
+        return;
       }
 
       if (!startDate || !endDate) {
-        throw new Error("開始日時と終了日時を指定してください");
+        setError("開始日と終了日を指定してください");
+        return;
       }
 
-      if (!calendarIds.length) {
-        throw new Error("カレンダーIDを指定してください");
+      if (calendarIds.length === 0) {
+        setError("カレンダーを選択してください");
+        return;
       }
+
+      setLoading(true);
+      setError(null);
 
       try {
-        setLoading(true);
-        setError(null);
-
         const accessToken = await getAccessToken();
         const response = await fetch("/api/calendar", {
           method: "POST",
@@ -103,60 +109,49 @@ export const useGoogleCalendar = () => {
           },
           body: JSON.stringify({
             action: "getFreeBusy",
+            calendarIds,
             timeMin: startDate.toISOString(),
             timeMax: endDate.toISOString(),
-            calendarIds,
           }),
         });
 
         if (!response.ok) {
           const errorData = (await response.json()) as ErrorResponse;
-          throw new Error(errorData.message || "空き時間の取得に失敗しました");
+          throw new Error(errorData.error || "空き時間の取得に失敗しました");
         }
 
-        const freeBusyData = (await response.json()) as FreeBusyResponse;
-        const busySlots = Object.values(freeBusyData.calendars)
-          .flatMap((calendar) => calendar.busy)
-          .map((slot) => ({
-            start: new Date(slot.start),
-            end: new Date(slot.end),
-          }))
-          .sort((a, b) => a.start.getTime() - b.start.getTime());
+        const data = (await response.json()) as FreeBusyResponse;
+        const busySlots = Object.values(data.calendars).flatMap(
+          (calendar) => calendar.busy
+        );
 
-        // 空き時間の最大区間を計算
-        const freeSlots: TimeSlot[] = [];
-        let currentStart = new Date(startDate);
+        // 全日の空き時間を検出
+        const allDays = eachDayOfInterval({ start: startDate, end: endDate });
+        const freeDays = allDays.filter((day) => {
+          const dayStart = startOfDay(day);
+          const dayEnd = endOfDay(day);
+          return !busySlots.some((busy) => {
+            const busyStart = new Date(busy.start);
+            const busyEnd = new Date(busy.end);
+            return (
+              isWithinInterval(busyStart, { start: dayStart, end: dayEnd }) ||
+              isWithinInterval(busyEnd, { start: dayStart, end: dayEnd }) ||
+              (busyStart <= dayStart && busyEnd >= dayEnd)
+            );
+          });
+        });
 
-        for (const busySlot of busySlots) {
-          if (busySlot.start > currentStart) {
-            const duration = busySlot.start.getTime() - currentStart.getTime();
-            if (duration >= durationMinutes * 60 * 1000) {
-              freeSlots.push({
-                start: new Date(currentStart),
-                end: new Date(busySlot.start),
-              });
-            }
-          }
-          currentStart = new Date(
-            Math.max(currentStart.getTime(), busySlot.end.getTime())
-          );
-        }
+        // 全日の空き時間をTimeSlotに変換
+        const fullDaySlots = freeDays.map((day) => ({
+          start: startOfDay(day).toISOString(),
+          end: endOfDay(day).toISOString(),
+        }));
 
-        // 最後の空き時間を追加
-        if (currentStart < endDate) {
-          const duration = endDate.getTime() - currentStart.getTime();
-          if (duration >= durationMinutes * 60 * 1000) {
-            freeSlots.push({
-              start: new Date(currentStart),
-              end: new Date(endDate),
-            });
-          }
-        }
-
-        return freeSlots;
-      } catch (error) {
-        setError(error as Error);
-        throw error;
+        setFreeTimeSlots(fullDaySlots);
+      } catch (err) {
+        setError(
+          err instanceof Error ? err.message : "予期せぬエラーが発生しました"
+        );
       } finally {
         setLoading(false);
       }
@@ -165,24 +160,16 @@ export const useGoogleCalendar = () => {
   );
 
   const createEvent = useCallback(
-    async (
-      calendarId: string,
-      event: {
-        summary: string;
-        description?: string;
-        start: { dateTime: string };
-        end: { dateTime: string };
-        attendees?: { email: string }[];
-      }
-    ) => {
+    async (calendarId: string, summary: string, start: Date, end: Date) => {
       if (!user) {
-        throw new Error("ユーザーが認証されていません");
+        setError("ログインが必要です");
+        return;
       }
+
+      setLoading(true);
+      setError(null);
 
       try {
-        setLoading(true);
-        setError(null);
-
         const accessToken = await getAccessToken();
         const response = await fetch("/api/calendar", {
           method: "POST",
@@ -193,19 +180,23 @@ export const useGoogleCalendar = () => {
           body: JSON.stringify({
             action: "createEvent",
             calendarId,
-            event,
+            summary,
+            start: start.toISOString(),
+            end: end.toISOString(),
           }),
         });
 
         if (!response.ok) {
           const errorData = (await response.json()) as ErrorResponse;
-          throw new Error(errorData.message || "イベントの作成に失敗しました");
+          throw new Error(errorData.error || "イベントの作成に失敗しました");
         }
 
         return await response.json();
-      } catch (error) {
-        setError(error as Error);
-        throw error;
+      } catch (err) {
+        setError(
+          err instanceof Error ? err.message : "予期せぬエラーが発生しました"
+        );
+        throw err;
       } finally {
         setLoading(false);
       }
@@ -216,6 +207,8 @@ export const useGoogleCalendar = () => {
   return {
     loading,
     error,
+    calendars,
+    freeTimeSlots,
     getCalendarList,
     getFreeTimeSlots,
     createEvent,
