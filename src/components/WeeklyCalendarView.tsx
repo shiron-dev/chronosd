@@ -35,7 +35,7 @@ export const WeeklyCalendarView: React.FC<WeeklyCalendarViewProps> = ({
   onTimeSlotSelect,
   onTimeSlotDelete,
   onWeekChange,
-  minHour = 6,
+  minHour = 0,
   maxHour = 24,
 }) => {
   // 週の日付（日〜土）
@@ -194,7 +194,7 @@ export const WeeklyCalendarView: React.FC<WeeklyCalendarViewProps> = ({
                         onClick={() => onTimeSlotSelect && onTimeSlotSelect(start, end)}
                       >
                         <Typography variant="caption" sx={{ color: "primary.contrastText", fontWeight: 700 }}>
-                          {`${format(start, "HH:mm")}〜${format(end, "HH:mm")}`}
+                          {`${format(start, "HH:mm")}〜${format(end, "HH:mm")} ${top} ${height}`}
                         </Typography>
                       </Box>
                     </Tooltip>

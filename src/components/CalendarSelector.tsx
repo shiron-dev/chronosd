@@ -34,8 +34,10 @@ export const CalendarSelector = ({
     error,
     calendars,
     freeTimeSlots,
+    events,
     getCalendarList,
     getFreeTimeSlots,
+    getEvents,
   } = useGoogleCalendar();
   const [selectedCalendars, setSelectedCalendars] = useState<string[]>([]);
 
@@ -48,6 +50,7 @@ export const CalendarSelector = ({
   useEffect(() => {
     if (selectedCalendars.length > 0) {
       getFreeTimeSlots(selectedCalendars, startDate, endDate);
+      getEvents(selectedCalendars, startDate, endDate);
     }
   }, [selectedCalendars, startDate, endDate]);
 
@@ -112,6 +115,7 @@ export const CalendarSelector = ({
         <WeeklyCalendarView
           weekStartDate={startOfWeek(startDate, { weekStartsOn: 0 })}
           freeTimeSlots={freeTimeSlots}
+          events={events}
           onTimeSlotSelect={onTimeSlotSelect}
           onTimeSlotDelete={handleTimeSlotDelete}
         />
